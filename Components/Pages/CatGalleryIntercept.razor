@@ -1,0 +1,129 @@
+@page "/gallery-intercept"
+@using mauiblazor_113159.Services
+@inject CatImageService CatImageService
+@implements IDisposable
+
+<h1>Cat Images (Request Interception)</h1>
+
+<p class="info">
+	This page uses <strong>BlazorWebView's WebResourceRequested event</strong> to intercept
+	requests to a custom URL scheme. When the browser requests <code>https://localfiles/image.jpg</code>,
+	the app intercepts the request and serves the file directly from local storage.
+	No JavaScript, no embedded server, no base64 encoding—just clean URL handling built into MAUI.
+</p>
+
+@if (_images.Count == 0)
+{
+	<p>No cat images downloaded yet. Click the button above to download some!</p>
+}
+else
+{
+	<div class="image-grid">
+		@foreach (var image in _images)
+		{
+			<div class="image-card">
+				<img src="@GetInterceptUrl(image.FileName)" alt="@image.FileName" />
+				<p>@image.FileName</p>
+				<small>@image.CreatedAt.ToString("g")</small>
+				<code class="url">@GetInterceptUrl(image.FileName)</code>
+			</div>
+		}
+	</div>
+}
+
+<style>
+	.info {
+		background-color: #e7f3ff;
+		border: 1px solid #b3d7ff;
+		border-radius: 8px;
+		padding: 1rem;
+		margin-bottom: 1rem;
+	}
+
+	.info code {
+		background-color: #d4e9ff;
+		padding: 0.2rem 0.4rem;
+		border-radius: 4px;
+	}
+
+	.image-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+		gap: 1rem;
+		padding: 1rem 0;
+	}
+
+	.image-card {
+		border: 1px solid #ccc;
+		border-radius: 8px;
+		padding: 0.5rem;
+		text-align: center;
+	}
+
+	.image-card img {
+		max-width: 100%;
+		height: auto;
+		border-radius: 4px;
+	}
+
+	.image-card p {
+		margin: 0.5rem 0 0.25rem;
+		font-size: 0.9rem;
+		word-break: break-all;
+	}
+
+	.image-card small {
+		color: #666;
+	}
+
+	.image-card .url {
+		display: block;
+		font-size: 0.65rem;
+		color: #888;
+		background-color: #f5f5f5;
+		padding: 0.2rem;
+		border-radius: 4px;
+		margin-top: 0.25rem;
+		word-break: break-all;
+	}
+</style>
+
+@code {
+	private List<CatImageInfo> _images = new();
+
+	/// <summary>
+	/// The custom host used for intercepted requests.
+	/// Must match the host configured in MainPage.xaml.cs WebResourceRequested handler.
+	/// </summary>
+	public const string InterceptHost = "localfiles";
+
+	protected override void OnInitialized()
+	{
+		LoadImages();
+		CatImageService.OnImagesChanged += OnImagesChanged;
+	}
+
+	private void LoadImages()
+	{
+		_images = CatImageService.GetSavedImages();
+	}
+
+	private string GetInterceptUrl(string fileName)
+	{
+		return $"https://{InterceptHost}/{Uri.EscapeDataString(fileName)}";
+	}
+
+	private void OnImagesChanged()
+	{
+		InvokeAsync(() =>
+		{
+			LoadImages();
+			StateHasChanged();
+		});
+	}
+
+	public void Dispose()
+	{
+		CatImageService.OnImagesChanged -= OnImagesChanged;
+	}
+}

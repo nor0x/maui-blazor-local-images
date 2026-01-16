@@ -1,0 +1,157 @@
+@page "/gallery-blob"
+@using mauiblazor_113159.Services
+@inject CatImageService CatImageService
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<h1>Cat Images (Blob URL)</h1>
+
+<p class="info">
+	This page uses <strong>Blob URLs</strong> instead of base64 data URLs.
+	Blob URLs are more memory-efficient for large images because they don't embed
+	the entire image data in the HTML.
+</p>
+
+@if (_images.Count == 0)
+{
+	<p>No cat images downloaded yet. Click the button above to download some!</p>
+}
+else
+{
+	<div class="image-grid">
+		@foreach (var image in _images)
+		{
+			<div class="image-card">
+				@if (_blobUrls.TryGetValue(image.FileName, out var blobUrl))
+				{
+					<img src="@blobUrl" alt="@image.FileName" />
+				}
+				else
+				{
+					<div class="loading">Loading...</div>
+				}
+				<p>@image.FileName</p>
+				<small>@image.CreatedAt.ToString("g")</small>
+			</div>
+		}
+	</div>
+}
+
+<style>
+	.info {
+		background-color: #e7f3ff;
+		border: 1px solid #b3d7ff;
+		border-radius: 8px;
+		padding: 1rem;
+		margin-bottom: 1rem;
+	}
+
+	.image-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+		gap: 1rem;
+		padding: 1rem 0;
+	}
+
+	.image-card {
+		border: 1px solid #ccc;
+		border-radius: 8px;
+		padding: 0.5rem;
+		text-align: center;
+	}
+
+	.image-card img {
+		max-width: 100%;
+		height: auto;
+		border-radius: 4px;
+	}
+
+	.image-card .loading {
+		height: 150px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		color: #666;
+	}
+
+	.image-card p {
+		margin: 0.5rem 0 0.25rem;
+		font-size: 0.9rem;
+		word-break: break-all;
+	}
+
+	.image-card small {
+		color: #666;
+	}
+</style>
+
+@code {
+	private List<CatImageInfo> _images = new();
+	private Dictionary<string, string> _blobUrls = new();
+
+	protected override async Task OnInitializedAsync()
+	{
+		CatImageService.OnImagesChanged += OnImagesChanged;
+		await LoadImagesAsync();
+	}
+
+	private async Task LoadImagesAsync()
+	{
+		_images = CatImageService.GetSavedImages();
+
+		// Revoke old blob URLs to free memory
+		foreach (var blobUrl in _blobUrls.Values)
+		{
+			await JS.InvokeVoidAsync("URL.revokeObjectURL", blobUrl);
+		}
+		_blobUrls.Clear();
+
+		// Create blob URLs for each image
+		foreach (var image in _images)
+		{
+			var blobUrl = await CreateBlobUrlAsync(image);
+			_blobUrls[image.FileName] = blobUrl;
+		}
+	}
+
+	private async Task<string> CreateBlobUrlAsync(CatImageInfo image)
+	{
+		// Extract raw bytes from the data URL
+		var base64Data = image.Base64DataUrl;
+		var commaIndex = base64Data.IndexOf(',');
+		var mimeType = base64Data.Substring(5, base64Data.IndexOf(';') - 5);
+		var base64 = base64Data.Substring(commaIndex + 1);
+
+		// Use JS interop to create a Blob URL
+		return await JS.InvokeAsync<string>("createBlobUrl", base64, mimeType);
+	}
+
+	private async void OnImagesChanged()
+	{
+		await InvokeAsync(async () =>
+		{
+			await LoadImagesAsync();
+			StateHasChanged();
+		});
+	}
+
+	public async ValueTask DisposeAsync()
+	{
+		CatImageService.OnImagesChanged -= OnImagesChanged;
+
+		var urlsToRevoke = _blobUrls.Values.ToList();
+		_blobUrls.Clear();
+		// Clean up blob URLs
+		foreach (var blobUrl in urlsToRevoke)
+		{
+			try
+			{
+				await JS.InvokeVoidAsync("URL.revokeObjectURL", blobUrl);
+			}
+			catch
+			{
+				// Ignore errors during disposal
+			}
+		}
+	}
+}

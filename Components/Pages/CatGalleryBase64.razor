@@ -1,0 +1,100 @@
+﻿@page "/"
+@page "/gallery-base64"
+@using mauiblazor_113159.Services
+@inject CatImageService CatImageService
+@implements IDisposable
+
+<h1>Cat Images (Base64)</h1>
+
+<p class="info">
+	This page uses <strong>Base64 data URLs</strong> to display images.
+	The entire image data is embedded directly in the HTML as a base64-encoded string,
+	which is simple but can be less memory-efficient for large images.
+</p>
+
+@if (_images.Count == 0)
+{
+	<p>No cat images downloaded yet. Click the button above to download some!</p>
+}
+else
+{
+	<div class="image-grid">
+		@foreach (var image in _images)
+		{
+			<div class="image-card">
+				<img src="@image.Base64DataUrl" alt="@image.FileName" />
+				<p>@image.FileName</p>
+				<small>@image.CreatedAt.ToString("g")</small>
+			</div>
+		}
+	</div>
+}
+
+<style>
+	.info {
+		background-color: #e7f3ff;
+		border: 1px solid #b3d7ff;
+		border-radius: 8px;
+		padding: 1rem;
+		margin-bottom: 1rem;
+	}
+
+	.image-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+		gap: 1rem;
+		padding: 1rem 0;
+	}
+
+	.image-card {
+		border: 1px solid #ccc;
+		border-radius: 8px;
+		padding: 0.5rem;
+		text-align: center;
+	}
+
+	.image-card img {
+		max-width: 100%;
+		height: auto;
+		border-radius: 4px;
+	}
+
+	.image-card p {
+		margin: 0.5rem 0 0.25rem;
+		font-size: 0.9rem;
+		word-break: break-all;
+	}
+
+	.image-card small {
+		color: #666;
+	}
+</style>
+
+@code {
+	private List<CatImageInfo> _images = new();
+
+	protected override void OnInitialized()
+	{
+		LoadImages();
+		CatImageService.OnImagesChanged += OnImagesChanged;
+	}
+
+	private void LoadImages()
+	{
+		_images = CatImageService.GetSavedImages();
+	}
+
+	private void OnImagesChanged()
+	{
+		InvokeAsync(() =>
+		{
+			LoadImages();
+			StateHasChanged();
+		});
+	}
+
+	public void Dispose()
+	{
+		CatImageService.OnImagesChanged -= OnImagesChanged;
+	}
+}
